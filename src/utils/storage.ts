@@ -128,14 +128,18 @@ export function saveSetup(setup: SetupConfig): void {
   }
 }
 
-export function getDayJournal(day: number): DayJournal {
+function readSavedDayJournal(day: number): Partial<DayJournal> | null {
   try {
     const raw = localStorage.getItem(`trading-journal-day-${day}`);
-    if (!raw) return { ...INITIAL_DAY_JOURNAL };
-    return { ...INITIAL_DAY_JOURNAL, ...JSON.parse(raw) };
+    const data = raw ? JSON.parse(raw) : null;
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
   } catch {
-    return { ...INITIAL_DAY_JOURNAL };
+    return null;
   }
+}
+
+export function getDayJournal(day: number): DayJournal {
+  return { ...INITIAL_DAY_JOURNAL, ...readSavedDayJournal(day) };
 }
 
 export function saveDayJournal(day: number, data: DayJournal): void {
@@ -205,10 +209,10 @@ export function calculateAllStats(currentDay: number, setup: SetupConfig): Calcu
   const moodCounts = Array(10).fill(0);
 
   for (let i = 1; i <= 60; i++) {
-    const dayData = getDayJournal(i);
+    const dayData = readSavedDayJournal(i);
     let dayR = 0;
     
-    (dayData.trades || []).forEach((t) => {
+    (Array.isArray(dayData?.trades) ? dayData.trades : []).forEach((t) => {
       const r = Number(t.r) || 0;
       dayR += r;
       totalTrades++;
@@ -219,12 +223,12 @@ export function calculateAllStats(currentDay: number, setup: SetupConfig): Calcu
     totalR += dayR;
     equityData.push(Number(totalR.toFixed(2)));
 
-    if (dayData.score !== undefined && dayData.score !== null) {
+    if (typeof dayData?.score === 'number' && Number.isFinite(dayData.score)) {
       totalScore += Number(dayData.score);
       scoredDaysCount++;
     }
 
-    if (dayData.emotion && dayData.emotion >= 1 && dayData.emotion <= 10) {
+    if (dayData?.emotion && dayData.emotion >= 1 && dayData.emotion <= 10) {
       moodCounts[Math.floor(dayData.emotion) - 1]++;
     }
   }
