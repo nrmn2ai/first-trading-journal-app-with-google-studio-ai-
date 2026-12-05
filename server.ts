@@ -11,16 +11,21 @@ const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+const ai = apiKey ? new GoogleGenAI({
+  apiKey,
   httpOptions: {
     headers: {
       'User-Agent': 'aistudio-build',
     },
   },
-});
+}) : null;
 
 app.post('/api/chat', async (req, res) => {
+  if (!ai) {
+    return res.status(503).json({ error: 'Gemini API key is not configured' });
+  }
+
   try {
     const { messages, systemInstruction, model = 'gemini-3.5-flash' } = req.body;
 
