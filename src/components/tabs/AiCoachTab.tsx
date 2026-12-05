@@ -105,6 +105,7 @@ export const AiCoachTab: React.FC<AiCoachTabProps> = ({
 ۳. در صورتی که سود امروز به تارگت رسیده، تشویق کنید که چارت را ببندد و دچار طمع نشود.
 ۴. زبان پاسخ فارسی روان و محترمانه همراه با اصطلاحات رایج انگلیسی دنیای تریدینگ باشد.`;
 
+    let errorMessage = 'متاسفانه در برقراری ارتباط با مربی هوش مصنوعی خطایی رخ داد. لطفاً مجدداً تلاش کنید.';
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
@@ -120,7 +121,10 @@ export const AiCoachTab: React.FC<AiCoachTabProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error('خطا در دریافت پاسخ از مدل جمینای');
+        if (response.status === 429) {
+          errorMessage = 'سقف درخواست‌های جمینای پر شده است. لطفاً کمی بعد دوباره تلاش کنید.';
+        }
+        throw new Error(`Chat request failed (HTTP ${response.status})`);
       }
 
       const data = await response.json();
@@ -128,17 +132,18 @@ export const AiCoachTab: React.FC<AiCoachTabProps> = ({
         id: `ai-${Date.now()}`,
         role: 'assistant',
         content: data.text || 'پاسخی دریافت نشد.',
+        usedFlashFallback: selectedModel === 'gemini-3.1-pro-preview' && data.model === 'gemini-3.5-flash',
         timestamp: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
       };
 
       sound.playSuccess();
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       const errorMsg: ChatMessage = {
         id: `err-${Date.now()}`,
         role: 'assistant',
-        content: 'متاسفانه در برقراری ارتباط با مربی هوش مصنوعی خطایی رخ داد. لطفاً مجدداً تلاش کنید.',
+        content: errorMessage,
         timestamp: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -268,6 +273,11 @@ export const AiCoachTab: React.FC<AiCoachTabProps> = ({
                     : 'ios-glass text-slate-100 rounded-tl-xs border border-white/10 shadow-sm'
                 }`}
               >
+                {m.usedFlashFallback && (
+                  <p className="mb-2 text-[10px] text-slate-400">
+                    سقف درخواست‌های Pro پر شده است. پاسخ با Flash تولید شد.
+                  </p>
+                )}
                 <div className="whitespace-pre-wrap">{m.content}</div>
                 <span
                   className={`text-[9px] font-mono mt-1 block text-left ${

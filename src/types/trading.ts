@@ -19,6 +19,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  usedFlashFallback?: boolean;
 }
 
 export interface ScreenshotItem {
