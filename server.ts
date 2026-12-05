@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { ApiError, GoogleGenAI } from '@google/genai';
 import express from 'express';
 import http from 'http';
 import { createServer as createViteServer } from 'vite';
@@ -8,6 +8,8 @@ dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const DEFAULT_CHAT_MODEL = 'gemini-3.5-flash';
+const PRO_CHAT_MODEL = 'gemini-3.1-pro-preview';
 
 app.use(express.json());
 
@@ -27,7 +29,7 @@ app.post('/api/chat', async (req, res) => {
   }
 
   try {
-    const { messages, systemInstruction, model = 'gemini-3.5-flash' } = req.body;
+    const { messages, systemInstruction, model } = req.body;
 
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required' });
@@ -38,20 +40,34 @@ app.post('/api/chat', async (req, res) => {
       parts: [{ text: m.content || m.text || '' }],
     }));
 
-    const response = await ai.models.generateContent({
-      model: model || 'gemini-3.5-flash',
+    const requestedModel = model || DEFAULT_CHAT_MODEL;
+    const request = {
+      model: requestedModel,
       contents,
       config: {
         systemInstruction:
           systemInstruction ||
           'شما یک مربی ارشد روانشناسی معاملات و مدیر ریسک پراپ فرم برای پلتفرم معاملاتی NRMN2AI هستید. شما به معامله‌گران کمک می‌کنید احساسات لحظه ورود (Confident, Nervous, Bored, Aggressive, Calm, FOMO) را تحلیل کنند، به حد ضرر پایبند باشند و چالش‌های پراپ $200k را با انضباط پاس کنند. پاسخ‌ها را به زبان فارسی روان و با اصطلاحات تخصصی انگلیسی تریدینگ ارائه دهید.',
       },
-    });
+    };
 
-    res.json({ text: response.text });
-  } catch (error: any) {
-    console.error('Gemini API Error:', error);
-    res.status(500).json({ error: error.message || 'Error communicating with Gemini' });
+    try {
+      const response = await ai.models.generateContent(request);
+      return res.json({ text: response.text, model: requestedModel });
+    } catch (error) {
+      if (requestedModel !== PRO_CHAT_MODEL || !(error instanceof ApiError) || error.status !== 429) {
+        throw error;
+      }
+    }
+
+    const response = await ai.models.generateContent({ ...request, model: DEFAULT_CHAT_MODEL });
+    return res.json({ text: response.text, model: DEFAULT_CHAT_MODEL });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) {
+      return res.status(429).json({ error: 'Gemini request limit reached. Try again later.' });
+    }
+    console.error('Gemini API request failed', error instanceof ApiError ? error.status : undefined);
+    return res.status(500).json({ error: 'Error communicating with Gemini' });
   }
 });
 
